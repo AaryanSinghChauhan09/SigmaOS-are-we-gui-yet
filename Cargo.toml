@@ -1,0 +1,10 @@
+[package]
+name = "SigmaOS-are-we-gui-yet"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "SigmaOS are-we-gui-yet component"
+
+[lib]
+name = "are_we_gui_yet"
+path = "src/lib.rs"
