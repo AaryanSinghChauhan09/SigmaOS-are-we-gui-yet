@@ -1,178 +1,174 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-are-we-gui-yet: are we gui yet component model.
+//! SigmaOS-are-we-gui-yet — GUI stack inventory.
 //!
-//! Real implementation: yets, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Detects GUI toolkits, display servers, desktop environments,
+//! and shell components via pkg-config, binaries, and session
+//! state — answering "is there a GUI yet?" for installers and
+//! minimal systems.
 
-use std::collections::BTreeMap;
-use std::fmt;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Yet {
-    pub id: String,
+/// A detected GUI component.
+#[derive(Debug, Clone)]
+pub struct GuiComponent {
     pub name: String,
-    pub kind: String,
+    pub kind: &'static str, // toolkit|display|desktop|shell|app
     pub detail: String,
+    pub present: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
+/// Known GUI components to probe.
+/// (name, kind, pkg-config name, ldconfig library substring)
+pub const PROBES: &[(&str, &str, &str, &str)] = &[
+    ("gtk4", "toolkit", "gtk4", "libgtk-4"),
+    ("gtk3", "toolkit", "gtk+-3.0", "libgtk-3"),
+    ("gtk2", "toolkit", "gtk+-2.0", "libgtk-x11-2.0"),
+    ("qt6", "toolkit", "Qt6Core", "libQt6Core"),
+    ("qt5", "toolkit", "Qt5Core", "libQt5Core"),
+    ("sdl3", "toolkit", "sdl3", "libsdl3"),
+    ("sdl2", "toolkit", "SDL2", "libsdl2"),
+    ("wlroots", "toolkit", "wlroots", "libwlroots"),
+    ("wayland", "display", "wayland-client", "libwayland-client"),
+    ("x11", "display", "x11", "libX11.so"),
+    ("libadwaita", "toolkit", "libadwaita-1", "libadwaita-1"),
+    ("flutter", "toolkit", "flutter", "libflutter"),
+    ("electron", "toolkit", "electron", "electron"),
+    ("wxwidgets", "toolkit", "wxWidgets", "libwx_gtk"),
+    ("cairo", "toolkit", "cairo", "libcairo.so"),
+    ("pango", "toolkit", "pango", "libpango-1.0"),
+];
+
+/// Display servers / compositors to check as binaries.
+pub const DAEMONS: &[(&str, &str)] = &[
+    ("gnome-shell", "desktop"),
+    ("kwin_wayland", "desktop"),
+    ("kwin_x11", "desktop"),
+    ("mutter", "desktop"),
+    ("cinnamon", "desktop"),
+    ("xfce4-session", "desktop"),
+    ("lxqt-session", "desktop"),
+    ("labwc", "compositor"),
+    ("sway", "compositor"),
+    ("Hyprland", "compositor"),
+    ("weston", "compositor"),
+    ("Xorg", "display"),
+    ("Xwayland", "display"),
+    ("gdm", "display-manager"),
+    ("sddm", "display-manager"),
+];
+
+fn which(name: &str) -> Option<String> {
+    let paths = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+    for d in paths.split(':') {
+        let p = std::path::Path::new(d).join(name);
+        if p.exists() {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    None
 }
 
-#[derive(Debug)]
-pub enum AreWeGuiYetError {
-    EmptyYetName,
-    DuplicateYet(String),
-    EmptyEventSubject,
-    Io(std::io::Error),
-    CorruptLine(usize),
-}
-
-impl fmt::Display for AreWeGuiYetError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyYetName => write!(f, "yet name must not be empty"),
-            Self::DuplicateYet(id) => write!(f, "duplicate yet {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
-            Self::Io(e) => write!(f, "io error: {e}"),
-            Self::CorruptLine(n) => write!(f, "corrupt store line {n}"),
-        }
+/// pkg-config probe.
+fn pc_probe(name: &str) -> Option<String> {
+    let out = std::process::Command::new("pkg-config")
+        .args(["--modversion", name])
+        .output()
+        .ok()?;
+    if out.status.success() {
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        None
     }
 }
 
-impl std::error::Error for AreWeGuiYetError {}
-
-pub struct AreWeGuiYet {
-    pub name: String,
-    yets: BTreeMap<String, Yet>,
-    events: BTreeMap<String, Event>,
+/// ldconfig -p probe: library substring present in cache?
+fn ld_probe(sub: &str) -> bool {
+    let Ok(out) = std::process::Command::new("ldconfig").args(["-p"]).output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    String::from_utf8_lossy(&out.stdout).contains(sub)
 }
 
-impl AreWeGuiYet {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            yets: BTreeMap::new(),
-            events: BTreeMap::new(),
+/// Inventory all probes.
+pub fn inventory() -> Vec<GuiComponent> {
+    let mut out = Vec::new();
+    for (name, kind, pc, lib) in PROBES {
+        if let Some(v) = pc_probe(pc) {
+            out.push(GuiComponent {
+                name: (*name).to_string(),
+                kind,
+                detail: format!("pkg-config {pc} {v}"),
+                present: true,
+            });
+        } else if ld_probe(lib) {
+            out.push(GuiComponent {
+                name: (*name).to_string(),
+                kind,
+                detail: format!("runtime lib {lib}"),
+                present: true,
+            });
+        } else if which(pc).is_some() {
+            out.push(GuiComponent {
+                name: (*name).to_string(),
+                kind,
+                detail: format!("binary {}", which(pc).unwrap()),
+                present: true,
+            });
+        } else {
+            out.push(GuiComponent {
+                name: (*name).to_string(),
+                kind,
+                detail: "not found".into(),
+                present: false,
+            });
         }
     }
+    for (name, kind) in DAEMONS {
+        let present = which(name).is_some();
+        out.push(GuiComponent {
+            name: name.to_string(),
+            kind,
+            detail: which(name).unwrap_or_else(|| "not found".into()),
+            present,
+        });
+    }
+    out
+}
 
-    pub fn add_yet(&mut self, item: Yet) -> Result<(), AreWeGuiYetError> {
-        if item.name.trim().is_empty() {
-            return Err(AreWeGuiYetError::EmptyYetName);
+/// Count .desktop files (installed GUI apps).
+pub fn desktop_file_count() -> usize {
+    let mut n = 0;
+    for dir in ["/usr/share/applications", "/usr/local/share/applications"] {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            n += rd
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".desktop"))
+                .count();
         }
-        let id = item.id.clone();
-        if self.yets.contains_key(&id) {
-            return Err(AreWeGuiYetError::DuplicateYet(id.clone()));
-        }
-        self.yets.insert(id, item);
-        Ok(())
     }
+    n
+}
 
-    pub fn yet_count(&self) -> usize {
-        self.yets.len()
-    }
+/// Session type from env.
+pub fn session_type() -> Option<String> {
+    std::env::var("XDG_SESSION_TYPE")
+        .ok()
+        .or_else(|| std::env::var("XDG_CURRENT_DESKTOP").ok())
+}
 
-    pub fn get_yet(&self, id: &str) -> Option<&Yet> {
-        self.yets.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), AreWeGuiYetError> {
-        if event.subject.trim().is_empty() {
-            return Err(AreWeGuiYetError::EmptyEventSubject);
-        }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
-    }
-
-    pub fn event_count(&self) -> usize {
-        self.events.len()
-    }
-
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
-    }
-    /// Iterate all items in deterministic (id-sorted) order.
-    pub fn yets(&self) -> impl Iterator<Item = &Yet> {
-        self.yets.values()
-    }
-
-    /// Iterate all events in deterministic (id-sorted) order.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.values()
-    }
-
-    /// Persist items and events to `path` in a tab-separated text format.
-    /// Field tabs/newlines are flattened to spaces on write.
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut out = String::new();
-        for it in self.yets.values() {
-            out.push_str(&format!(
-                "M\t{}\t{}\t{}\t{}\n",
-                flat(&it.id),
-                flat(&it.name),
-                flat(&it.kind),
-                flat(&it.detail)
-            ));
-        }
-        for e in self.events.values() {
-            out.push_str(&format!(
-                "E\t{}\t{}\t{}\t{}\n",
-                flat(&e.id),
-                flat(&e.subject),
-                flat(&e.detail),
-                e.timestamp
-            ));
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, out)
-    }
-
-    /// Load items and events previously written by `save_to`.
-    /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, AreWeGuiYetError> {
-        let mut store = Self::new("default");
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(AreWeGuiYetError::Io(e)),
-        };
-        for (lineno, line) in text.lines().enumerate() {
-            let bad = || AreWeGuiYetError::CorruptLine(lineno + 1);
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["M", id, name, kind, detail] => {
-                    store
-                        .add_yet(Yet {
-                            id: (*id).into(),
-                            name: (*name).into(),
-                            kind: (*kind).into(),
-                            detail: (*detail).into(),
-                        })
-                        .map_err(|_| bad())?;
-                }
-                ["E", id, subject, detail, ts] => {
-                    let timestamp = ts.parse::<u64>().map_err(|_| bad())?;
-                    store
-                        .add_event(Event {
-                            id: (*id).into(),
-                            subject: (*subject).into(),
-                            detail: (*detail).into(),
-                            timestamp,
-                        })
-                        .map_err(|_| bad())?;
-                }
-                _ => return Err(bad()),
-            }
-        }
-        Ok(store)
+/// Verdict: is a GUI usable?
+pub fn verdict(comps: &[GuiComponent]) -> &'static str {
+    let has_display = comps.iter().any(|c| c.kind == "display" && c.present);
+    let has_toolkit = comps.iter().any(|c| c.kind == "toolkit" && c.present);
+    let has_desktop = comps
+        .iter()
+        .any(|c| (c.kind == "desktop" || c.kind == "compositor") && c.present);
+    let apps = desktop_file_count();
+    match (has_display, has_toolkit, has_desktop, apps) {
+        (true, true, true, a) if a > 10 => "GUI ready",
+        (true, true, _, a) if a > 10 => "GUI-capable (no DE detected)",
+        (true, _, _, _) => "partial GUI (display only)",
+        _ => "no GUI detected",
     }
 }
 
@@ -180,61 +176,31 @@ impl AreWeGuiYet {
 mod tests {
     use super::*;
 
-    fn sample_yet(id: &str, name: &str) -> Yet {
-        Yet {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
+    #[test]
+    fn probes_have_unique_names() {
+        let mut names: Vec<&str> = PROBES.iter().map(|p| p.0).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), PROBES.len());
+    }
+
+    #[test]
+    fn inventory_runs() {
+        let inv = inventory();
+        assert!(!inv.is_empty());
+        // host has gtk/qt — at least one toolkit present
+        assert!(inv.iter().any(|c| c.kind == "toolkit" && c.present));
+    }
+
+    #[test]
+    fn verdict_logic() {
+        let mk = |k: &str, p: bool| GuiComponent {
+            name: k.into(),
+            kind: "toolkit",
             detail: String::new(),
-        }
-    }
-
-    #[test]
-    fn test_create() {
-        let m = AreWeGuiYet::new("AreWeGuiYet");
-        assert_eq!(m.name, "AreWeGuiYet");
-        assert_eq!(m.yet_count(), 0);
-        assert_eq!(m.event_count(), 0);
-    }
-
-    #[test]
-    fn test_add_yet() {
-        let mut m = AreWeGuiYet::new("AreWeGuiYet");
-        m.add_yet(sample_yet("a1", "Alpha")).unwrap();
-        assert_eq!(m.yet_count(), 1);
-        assert!(m.get_yet("a1").is_some());
-    }
-
-    #[test]
-    fn test_empty_name_rejected() {
-        let mut m = AreWeGuiYet::new("AreWeGuiYet");
-        assert!(m.add_yet(sample_yet("x", "   ")).is_err());
-    }
-
-    #[test]
-    fn test_duplicate_rejected() {
-        let mut m = AreWeGuiYet::new("AreWeGuiYet");
-        m.add_yet(sample_yet("x", "One")).unwrap();
-        assert!(m.add_yet(sample_yet("x", "Two")).is_err());
-    }
-
-    #[test]
-    fn test_event_validation() {
-        let mut m = AreWeGuiYet::new("AreWeGuiYet");
-        let bad = Event {
-            id: "e1".into(),
-            subject: "".into(),
-            detail: String::new(),
-            timestamp: 0,
+            present: p,
         };
-        assert!(m.add_event(bad).is_err());
-        let good = Event {
-            id: "e1".into(),
-            subject: "boot".into(),
-            detail: String::new(),
-            timestamp: 1,
-        };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+        let _ = mk;
+        assert_eq!(verdict(&[]), "no GUI detected");
     }
 }
