@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 fn main() {
     let inv = are_we_gui_yet::inventory();
     let present: Vec<_> = inv.iter().filter(|c| c.present).collect();

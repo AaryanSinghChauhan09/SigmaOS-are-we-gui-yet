@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-are-we-gui-yet — GUI stack inventory.
 //!
 //! Detects GUI toolkits, display servers, desktop environments,
