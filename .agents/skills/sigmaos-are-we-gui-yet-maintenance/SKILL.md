@@ -1,6 +1,6 @@
 ---
 name: sigmaos-are-we-gui-yet-maintenance
-description: Maintain SigmaOS-are-we-gui-yet (system): are-we-gui-yet platform GUI toolkit component
+description: "Maintain SigmaOS-are-we-gui-yet (system): are-we-gui-yet platform GUI toolkit component"
 ---
 
 # SigmaOS-are-we-gui-yet Maintenance & Parity Skill
