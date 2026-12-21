@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** are-we-gui-yet platform GUI toolkit component
+- **Description:** GUI stack inventory
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-are-we-gui-yet` · Version `0.1.0` · Kind `gui_toolkit` · Category `Platform`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

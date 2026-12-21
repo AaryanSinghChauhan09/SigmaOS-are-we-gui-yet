@@ -3,7 +3,7 @@ name = "SigmaOS-are-we-gui-yet"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "are-we-gui-yet platform GUI toolkit component"
+description = "GUI stack inventory"
 upstream = []
 
 [contract]
