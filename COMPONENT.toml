@@ -7,7 +7,7 @@ description = "GUI stack inventory"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-are-we-gui-yet"]
 depends_on = []
 
 [maturity]
