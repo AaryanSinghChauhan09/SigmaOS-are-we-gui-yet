@@ -4,7 +4,7 @@ are-we-gui-yet platform GUI toolkit component
 
 ## Overview
 
-`SigmaOS-are-we-gui-yet` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-are-we-gui-yet` — GUI stack inventory. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
