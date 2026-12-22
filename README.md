@@ -1,6 +1,6 @@
 # SigmaOS-are-we-gui-yet
 
-- **Description:** are-we-gui-yet platform GUI toolkit component
+- **Description:** GUI stack inventory
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~222 non-empty LOC
 - **Tests:** `tests/` present
