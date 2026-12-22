@@ -4,7 +4,7 @@ are-we-gui-yet platform GUI toolkit component
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-are-we-gui-yet`
 - **Maturity:** Implemented
 - **Language:** rust
 
