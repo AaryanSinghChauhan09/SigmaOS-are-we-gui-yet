@@ -3,7 +3,7 @@ name = "SigmaOS-are-we-gui-yet"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS are-we-gui-yet component"
+description = "GUI stack inventory"
 
 [lib]
 name = "are_we_gui_yet"
